@@ -1,98 +1,250 @@
+import { StyleSheet, FlatList, View, Pressable } from 'react-native';
 import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { useCdLibrary } from '../cd-context';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const router = useRouter();
+  const { inventory, borrowed, totalIncome, totalBorrowedAllTime } = useCdLibrary();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const now = new Date();
+
+  const borrowedWithPenalty = borrowed.map((record) => {
+    const due = new Date(record.dueDate);
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const daysOverdue = Math.max(
+      0,
+      Math.ceil((now.getTime() - due.getTime()) / msPerDay),
+    );
+    const currentPenalty = daysOverdue * record.penaltyPerDay;
+    return { ...record, currentPenalty };
+  });
+
+  return (
+    <ThemedView style={styles.screen}>
+      <View style={styles.headerBar}>
+        <ThemedText type="title">OtoMori</ThemedText>
+        <ThemedText>Library Manager</ThemedText>
+      </View>
+
+      <View style={styles.heroCard}>
+        <View style={styles.heroText}>
+          <ThemedText type="title">Welcome to OtoMori</ThemedText>
+          <ThemedText>
+            Manage your CD inventory, handle checkouts and returns, and track late fees from one
+            clean dashboard.
+          </ThemedText>
+          <View style={styles.heroButtons}>
+            <Pressable
+              style={styles.primaryButton}
+              onPress={() => router.push('/(tabs)/borrow')}
+            >
+              <ThemedText type="defaultSemiBold">Browse Inventory</ThemedText>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => router.push('/(tabs)/return')}
+            >
+              <ThemedText type="defaultSemiBold">View Loans</ThemedText>
+            </Pressable>
+          </View>
+        </View>
+        <Image
+          source={require('@/assets/images/otomori-logo.png')}
+          style={styles.heroImage}
+        />
+      </View>
+
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryBox}>
+          <ThemedText type="subtitle">Total Revenue</ThemedText>
+          <ThemedText type="defaultSemiBold">₱{totalIncome.toFixed(2)}</ThemedText>
+        </View>
+        <View style={styles.summaryBox}>
+          <ThemedText type="subtitle">Currently Out</ThemedText>
+          <ThemedText type="defaultSemiBold">{borrowed.length}</ThemedText>
+        </View>
+        <View style={styles.summaryBox}>
+          <ThemedText type="subtitle">All-time Loans</ThemedText>
+          <ThemedText type="defaultSemiBold">{totalBorrowedAllTime}</ThemedText>
+        </View>
+      </View>
+
+      <View style={styles.sectionRow}>
+        <View style={styles.actionColumn}>
+          <View style={styles.rowBetween}>
+            <ThemedText type="subtitle">Action Required</ThemedText>
+            <Pressable onPress={() => router.push('/(tabs)/history')}>
+              <ThemedText type="defaultSemiBold">View All</ThemedText>
+            </Pressable>
+          </View>
+          {borrowedWithPenalty.length === 0 ? (
+            <View style={styles.emptyState}>
+              <ThemedText type="defaultSemiBold">All caught up!</ThemedText>
+              <ThemedText>No active loans right now.</ThemedText>
+            </View>
+          ) : (
+            <FlatList
+              data={borrowedWithPenalty}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <View style={styles.loanCard}>
+                  <ThemedText type="defaultSemiBold">
+                    {item.cdTitle} - {item.cdArtist}
+                  </ThemedText>
+                  <ThemedText>Borrower: {item.borrowerName}</ThemedText>
+                  <ThemedText>
+                    Borrowed: {new Date(item.borrowDate).toLocaleDateString()}
+                  </ThemedText>
+                  <ThemedText>
+                    Due: {new Date(item.dueDate).toLocaleDateString()}
+                  </ThemedText>
+                  <ThemedText>
+                    Current penalty: ₱{item.currentPenalty.toFixed(2)}
+                  </ThemedText>
+                </View>
+              )}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+            />
+          )}
+        </View>
+
+        <View style={styles.readyColumn}>
+          <ThemedText type="subtitle">Ready to Loan</ThemedText>
+          <FlatList
+            data={inventory}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <View style={styles.cdCard}>
+                <ThemedText type="defaultSemiBold">{item.title}</ThemedText>
+                <ThemedText>by {item.artist}</ThemedText>
+                <ThemedText>
+                  {item.availableCopies} left · {item.totalCopies ?? item.availableCopies} total
+                </ThemedText>
+                <Pressable
+                  style={styles.borrowButton}
+                  onPress={() => router.push('/(tabs)/borrow')}
+                >
+                  <ThemedText type="defaultSemiBold">Borrow</ThemedText>
+                </Pressable>
+              </View>
+            )}
+            ItemSeparatorComponent={() => <View style={styles.separator} />}
+          />
+        </View>
+      </View>
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  screen: {
+    flex: 1,
+    padding: 16,
+    gap: 16,
+    backgroundColor: '#F5E9DD',
+  },
+  headerBar: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  heroCard: {
+    borderRadius: 16,
+    padding: 16,
+    backgroundColor: '#FBE5C8',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  heroText: {
+    flex: 2,
     gap: 8,
   },
-  stepContainer: {
+  heroButtons: {
+    flexDirection: 'row',
     gap: 8,
-    marginBottom: 8,
+    marginTop: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  primaryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#8B4513',
+  },
+  secondaryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#D9B38C',
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  summaryBox: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    backgroundColor: '#FBE5C8',
+  },
+  sectionRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 16,
+  },
+  actionColumn: {
+    flex: 2,
+    gap: 8,
+  },
+  readyColumn: {
+    flex: 1,
+    gap: 8,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  emptyState: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    gap: 4,
+  },
+  loanCard: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  cdCard: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  borrowButton: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#8B4513',
+  },
+  heroImage: {
+    flex: 1,
+    height: 100,
+    resizeMode: 'contain',
+  },
+  separator: {
+    height: 8,
   },
 });
